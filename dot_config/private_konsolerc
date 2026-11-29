@@ -13,6 +13,9 @@ ShowWindowTitleOnTitleBar=true
 [MainWindow]
 MenuBar=Disabled
 
+[SaveHistory Settings]
+Recent URLs[$e]=file:$HOME
+
 [SearchSettings]
 SearchNoWrap=true
 SearchRegExpression=true
