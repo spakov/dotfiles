@@ -1,0 +1,38 @@
+MenuBar=Disabled
+
+[ContentDisplay]
+UseShortRelativeDates=false
+
+[ContextMenu]
+ShowAddToPlaces=false
+ShowCopyToOtherSplitView=false
+ShowMoveToOtherSplitView=false
+ShowOpenInNewTab=false
+ShowSortBy=false
+ShowViewMode=false
+
+[DetailsMode]
+HighlightEntireRow=false
+LeftPadding=0
+PreviewSize=16
+RightPadding=0
+
+[General]
+DoubleClickViewAction=none
+RememberOpenedTabs=false
+ShowStatusBar=FullWidth
+Version=202
+ViewPropsTimestamp=2026,10,31,14,34,14.792
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=22
+
+[MainWindow]
+MenuBar=Disabled
+
+[PreviewSettings]
+Plugins=audiothumbnail,blenderthumbnail,comicbookthumbnail,cursorthumbnail,djvuthumbnail,ebookthumbnail,exrthumbnail,directorythumbnail,fontthumbnail,heif,imagethumbnail,jpegthumbnail,kraorathumbnail,windowsexethumbnail,windowsimagethumbnail,mobithumbnail,opendocumentthumbnail,gsthumbnail,rawthumbnail,RomThumbnailCreator-kf6,RomThumbnailCreator-kf6-dir,rom-properties,svgthumbnail,textthumbnail,ffmpegthumbs,exe-thumbnailer
+
+[VersionControl]
+enabledPlugins=Git
