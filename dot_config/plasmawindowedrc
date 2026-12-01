@@ -1,0 +1,6 @@
+[Applets][4]
+immutability=1
+plugin=com.spakov.texttaskmanager
+
+[Applets][4][Configuration]
+geometry=0,0,500,500
