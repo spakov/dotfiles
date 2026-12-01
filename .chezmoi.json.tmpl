@@ -25,6 +25,7 @@
       {{ printf "%q" "{{ .Target }}" }}
     ]
   },
+  "mode": "symlink",
   "shell": {
     {{- if eq .chezmoi.os "windows" }}
     "command": "pwsh"
