@@ -1,0 +1,14 @@
+[Desktop Entry]
+Categories=Network;Email;
+Comment=Proton official desktop application for Proton Mail and Proton Calendar
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=start-proton-mail --file-forwarding me.proton.Mail @@u %U @@
+GenericName=Email Client
+Icon=me.proton.Mail
+Keywords=email;mail;calendar;encryption;proton;
+MimeType=x-scheme-handler/mailto;x-scheme-handler/proton-inbox;
+Name=Proton Mail
+StartupNotify=true
+StartupWMClass=Proton Mail
+Terminal=false
+Type=Application
+X-Flatpak=me.proton.Mail
