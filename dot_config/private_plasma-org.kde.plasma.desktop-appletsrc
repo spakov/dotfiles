@@ -221,11 +221,12 @@ DialogWidth=810
 
 [Containments][3][Applets][49][Configuration][General]
 fill=false
-groupPopups=false
+groupedTaskVisualization=2
 launchers=applications:me.proton.Mail.desktop,preferred://browser,applications:md.obsidian.Obsidian.desktop,applications:Claude-com.anthropic.Claude.desktop,applications:com.cassidyjames.butler.desktop,applications:Projects.desktop,applications:org.kde.konsole.desktop,preferred://filemanager
 middleClickAction=Close
+onlyGroupWhenFull=false
 showOnlyCurrentScreen=true
-sortingStrategy=0
+sortingStrategy=6
 
 [Containments][3][Applets][50]
 immutability=1
