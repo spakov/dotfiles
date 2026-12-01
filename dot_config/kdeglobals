@@ -144,7 +144,7 @@ smallestReadableFont=Monofur Nerd Font,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
 toolBarFont=Monofur Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
 
 [KDE]
-DefaultDarkLookAndFeel=Better Catppuccin Mocha 4
+DefaultDarkLookAndFeel=Better Catppuccin Mocha 5
 DndBehavior=MoveIfSameDevice
 LookAndFeelPackage=Better Catppuccin Mocha 5
 ShowDeleteCommand=false
