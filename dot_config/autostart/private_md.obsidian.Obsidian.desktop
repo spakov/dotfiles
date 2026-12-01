@@ -1,0 +1,12 @@
+[Desktop Entry]
+Categories=Office;
+Comment=Obsidian
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=obsidian.sh --file-forwarding md.obsidian.Obsidian @@u %U @@
+Icon=md.obsidian.Obsidian
+MimeType=application/pdf;text/markdown;application/x-obsidian-canvas;application/x-obsidian-base;x-scheme-handler/obsidian;
+Name=Obsidian
+StartupWMClass=md.obsidian.Obsidian
+Terminal=false
+Type=Application
+X-Flatpak=md.obsidian.Obsidian
+X-Flatpak-Tags=proprietary;

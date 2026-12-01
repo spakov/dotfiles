@@ -1,0 +1,33 @@
+[Desktop Entry]
+Actions=new-window;new-private-window;profilemanager;
+Categories=Network;WebBrowser;
+Comment=A fork of Firefox, focused on privacy, security and freedom.
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=librewolf --file-forwarding --device=all io.gitlab.librewolf-community @@u %u @@
+Icon=io.gitlab.librewolf-community
+Keywords=Internet;WWW;Browser;Web;Explorer;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;application/x-xpinstall;application/pdf;application/json;
+Name=LibreWolf
+NoDisplay=false
+Path=
+PrefersNonDefaultGPU=false
+StartupNotify=true
+StartupWMClass=librewolf
+Terminal=false
+TerminalOptions=
+Type=Application
+X-Flatpak=io.gitlab.librewolf-community
+X-KDE-SubstituteUID=false
+X-KDE-Username=
+X-MultipleArgs=false
+
+[Desktop Action new-private-window]
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=librewolf --file-forwarding io.gitlab.librewolf-community --private-window @@u %u @@
+Name=Open a New Private Window
+
+[Desktop Action new-window]
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=librewolf --file-forwarding io.gitlab.librewolf-community @@u %u @@
+Name=Open a New Window
+
+[Desktop Action profilemanager]
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=librewolf --file-forwarding io.gitlab.librewolf-community --ProfileManager @@u %u @@
+Name=Open the Profile Manager

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Categories=Network;GTK;
+Comment=Control your smart home
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=com.cassidyjames.butler com.cassidyjames.butler
+GenericName=Smart Home Dashboard
+Icon=com.cassidyjames.butler
+Keywords=hass;home;assistant;smart;lights;
+Name=Butler
+Terminal=false
+Type=Application
+X-Flatpak=com.cassidyjames.butler
+X-GNOME-Gettext-Domain=com.cassidyjames.butler

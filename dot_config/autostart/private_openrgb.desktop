@@ -1,0 +1,13 @@
+[Desktop Entry]
+Categories=Utility;
+Comment=Control RGB lighting
+Exec=env DESKTOPINTEGRATION=1 /home/link/AppImages/openrgb.appimage --startminimized
+Icon=/home/link/AppImages/.icons/openrgb
+Name=OpenRGB
+StartupWMClass=openrgb
+Terminal=false
+TryExec=/home/link/AppImages/openrgb.appimage
+Type=Application
+Version=1.5
+X-AppImage-Name=OpenRGB
+# vi:ft=desktop
