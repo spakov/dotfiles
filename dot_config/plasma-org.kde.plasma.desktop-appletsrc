@@ -222,7 +222,7 @@ DialogWidth=810
 [Containments][3][Applets][49][Configuration][General]
 fill=false
 groupedTaskVisualization=2
-launchers=applications:me.proton.Mail.desktop,preferred://browser,applications:md.obsidian.Obsidian.desktop,applications:Claude-com.anthropic.Claude.desktop,applications:com.cassidyjames.butler.desktop,applications:Projects.desktop,applications:org.kde.konsole.desktop,preferred://filemanager
+launchers=applications:me.proton.Mail.desktop,preferred://browser,applications:md.obsidian.Obsidian.desktop,applications:Claude-com.anthropic.Claude.desktop,applications:com.cassidyjames.butler.desktop,applications:Projects.desktop,preferred://filemanager
 middleClickAction=Close
 onlyGroupWhenFull=false
 showOnlyCurrentScreen=true
