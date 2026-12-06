@@ -134,6 +134,8 @@ ForegroundVisited=137,180,250
 
 [General]
 ColorSchemeHash=42b6561e4a89510c1b587f2dec8ad16d91a6fe71
+TerminalApplication=foot
+TerminalService=/home/link/.local/share/applications/foot.desktop
 XftAntialias=true
 XftHintStyle=hintfull
 XftSubPixel=rgb
