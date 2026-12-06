@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 
-kitty --class Projects nvim ~/Projects/
+foot --app-id Projects nvim ~/Projects/
