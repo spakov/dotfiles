@@ -8,7 +8,7 @@ Number=2
 Rows=1
 
 [Effect-hidecursor]
-InactivityDuration=30
+InactivityDuration=5
 
 [Effect-wobblywindows]
 Drag=92
