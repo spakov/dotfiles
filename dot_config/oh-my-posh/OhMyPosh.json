@@ -1,6 +1,12 @@
 {
   "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
   "version": 3,
+  "upgrade": {
+    "notice": true,
+    "interval": "168h",
+    "auto": false,
+    "source": "cdn"
+  },
   "console_title_template": "{{ .Folder }}",
   "final_space": true,
   "palette": {
@@ -17,7 +23,9 @@
     "pythonBg": "green",
     "pythonFg": "darkGray",
     "containerBg": "yellow",
-    "containerFg": "darkGray"
+    "containerFg": "darkGray",
+    "claudeBg": "#D97757",
+    "claudeFg": "black"
   },
   "blocks": [
     {
@@ -101,6 +109,16 @@
           "leading_diamond": "",
           "trailing_diamond": "",
           "template": "{{ if .Env.CONTAINER_ID }} 󰵆 {{ .Env.CONTAINER_ID }} {{ end }}"
+        },
+        {
+          "type": "text",
+          "alias": "ClaudeProject",
+          "background": "p:claudeBg",
+          "foreground": "p:claudeFg",
+          "style": "diamond",
+          "leading_diamond": "",
+          "trailing_diamond": "",
+          "template": "{{ if .Env.POSH_CLAUDE_PROJECT }} 󰚩 {{ end }}"
         }
       ]
     }
