@@ -118,7 +118,7 @@
           "style": "diamond",
           "leading_diamond": "",
           "trailing_diamond": "",
-          "template": "{{ if .Env.POSH_CLAUDE_PROJECT }} 󰚩 {{ end }}"
+          "template": "{{ if .Env.POSH_CLAUDE_PROJECT }}   {{ end }}"
         }
       ]
     }
