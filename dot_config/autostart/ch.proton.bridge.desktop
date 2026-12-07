@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Proton Mail Bridge
+Comment=Start Bridge (ProtonMailBridge distrobox) minimized to tray
+Exec=/usr/bin/distrobox-enter -n ProtonMailBridge -- protonmail-bridge --no-window
+Icon=protonmail-bridge
+Terminal=false
+Type=Application
+X-KDE-autostart-after=panel
