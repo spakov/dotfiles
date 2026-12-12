@@ -13,4 +13,22 @@ set_poshcontext() {
     else
         unset POSH_CLAUDE_PROJECT
     fi
+
+    # Flag a venv (anything with a pyvenv.cfg) in or directly under the cwd
+    # when none of them is the active one. Unmatched globs stay literal and
+    # fail -f, so no nullglob needed; `.[!.]*` skips `.` and `..`.
+    local cfg venv found=
+    unset POSH_INACTIVE_VENV
+    for cfg in ./pyvenv.cfg ./*/pyvenv.cfg ./.[!.]*/pyvenv.cfg; do
+        [[ -f $cfg ]] || continue
+        venv=${cfg%/pyvenv.cfg}
+        if [[ -n $VIRTUAL_ENV && $venv -ef $VIRTUAL_ENV ]]; then
+            return
+        fi
+        [[ -n $found ]] || found=$venv
+    done
+    if [[ -n $found ]]; then
+        [[ $found == . ]] && found=$(basename "$PWD") || found=${found#./}
+        export POSH_INACTIVE_VENV=$found
+    fi
 }

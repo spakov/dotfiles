@@ -22,6 +22,8 @@
     "nbgvFg": "darkGray",
     "pythonBg": "green",
     "pythonFg": "darkGray",
+    "inactiveVenvBg": "darkGray",
+    "inactiveVenvFg": "green",
     "containerBg": "yellow",
     "containerFg": "darkGray",
     "claudeBg": "#D97757",
@@ -100,6 +102,16 @@
           "leading_diamond": "",
           "trailing_diamond": "",
           "template": "  {{ .Venv }} "
+        },
+        {
+          "type": "text",
+          "alias": "InactiveVenv",
+          "background": "p:inactiveVenvBg",
+          "foreground": "p:inactiveVenvFg",
+          "style": "diamond",
+          "leading_diamond": "",
+          "trailing_diamond": "",
+          "template": "{{ if .Env.POSH_INACTIVE_VENV }}  {{ .Env.POSH_INACTIVE_VENV }} 󰒲 {{ end }}"
         },
         {
           "type": "text",
