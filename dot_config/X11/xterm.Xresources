@@ -1,0 +1,69 @@
+! xterm settings approximating ~/.config/foot/foot.ini.
+! Mainly for SMAPI's console, which runs the Steam Linux Runtime's xterm.
+! Loaded via XENVIRONMENT (exported in ~/.bashrc.d/env.sh).
+
+! Don't set Xft.dpi here; KWin publishes the right value for XWayland (96 with
+! legacy X11 apps "Scaled by the system", 192 with "Apply scaling themselves").
+
+XTerm*termName:           xterm-256color
+XTerm*locale:             true
+XTerm*utf8:               1
+
+! Font (foot: Monofur Nerd Font 12pt; fontconfig handles glyph fallback)
+XTerm*renderFont:         true
+XTerm*faceName:           Monofur Nerd Font
+XTerm*faceSize:           12
+XTerm*renderFontFallback: true
+
+! Window and scrollback
+XTerm*vt100.geometry:     160x48
+XTerm*saveLines:          10000
+XTerm*scrollBar:          false
+XTerm*internalBorder:     4
+XTerm*scrollTtyOutput:    false
+XTerm*scrollKey:          true
+
+! Cursor (foot: style=underline, no blink)
+XTerm*cursorUnderLine:    true
+XTerm*cursorBlink:        false
+
+! Behave like a modern terminal
+XTerm*metaSendsEscape:    true
+XTerm*backarrowKey:       false
+XTerm*ptyInitialErase:    true
+XTerm*boldColors:         false
+XTerm*bellIsUrgent:       false
+XTerm*visualBell:         false
+XTerm*selectToClipboard:  true
+XTerm*vt100.translations: #override \n\
+    Ctrl Shift <Key>C: copy-selection(CLIPBOARD) \n\
+    Ctrl Shift <Key>V: insert-selection(CLIPBOARD) \n\
+    Shift <Key>Insert: insert-selection(PRIMARY) \n\
+    Ctrl <Key>plus: larger-vt-font() \n\
+    Ctrl <Key>equal: larger-vt-font() \n\
+    Ctrl <Key>minus: smaller-vt-font() \n\
+    Ctrl <Key>0: set-vt-font(d)
+
+! Catppuccin Mocha, matching foot's [colors-dark] (xterm has no alpha)
+XTerm*foreground:         #cdd6f4
+XTerm*background:         #1e1e2e
+XTerm*cursorColor:        #f5e0dc
+XTerm*highlightColor:     #414356
+XTerm*highlightTextColor: #cdd6f4
+XTerm*highlightColorMode: true
+XTerm*color0:             #45475a
+XTerm*color1:             #f38ba8
+XTerm*color2:             #a6e3a1
+XTerm*color3:             #f9e2af
+XTerm*color4:             #89b4fa
+XTerm*color5:             #f5c2e7
+XTerm*color6:             #94e2d5
+XTerm*color7:             #bac2de
+XTerm*color8:             #585b70
+XTerm*color9:             #f38ba8
+XTerm*color10:            #a6e3a1
+XTerm*color11:            #f9e2af
+XTerm*color12:            #89b4fa
+XTerm*color13:            #f5c2e7
+XTerm*color14:            #94e2d5
+XTerm*color15:            #a6adc8

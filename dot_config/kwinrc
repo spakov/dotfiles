@@ -72,8 +72,5 @@ RollOverDesktops=true
 TitlebarDoubleClickCommand=Minimize
 WindowSnapZone=12
 
-[Xwayland]
-Scale=2
-
 [org.kde.kdecoration2]
 ButtonsOnLeft=
