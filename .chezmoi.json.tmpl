@@ -1,4 +1,8 @@
-{{- $email := promptStringOnce . "email" "Your @users.noreply.github.com email address" -}}
+{{- /* Windows (work) ignores .gitconfig, so there's nothing to ask for there. */ -}}
+{{- $email := "" -}}
+{{- if ne .chezmoi.os "windows" -}}
+{{-   $email = promptStringOnce . "email" "Your @users.noreply.github.com email address" -}}
+{{- end -}}
 
 {
   "cd": {
@@ -25,7 +29,8 @@
       {{ printf "%q" "{{ .Target }}" }}
     ]
   },
-  "mode": "symlink",
+  {{- /* Symlinks need Developer Mode on Windows; plain files suit pull-only anyway. */}}
+  "mode": {{ if eq .chezmoi.os "windows" }}"file"{{ else }}"symlink"{{ end }},
   "shell": {
     {{- if eq .chezmoi.os "windows" }}
     "command": "pwsh"

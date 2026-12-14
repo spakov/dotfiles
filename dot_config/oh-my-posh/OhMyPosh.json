@@ -39,7 +39,7 @@
           "background": "p:iconBg",
           "foreground": "p:iconFg",
           "style": "plain",
-          "template": "󰏩 "
+          "template": "{{ if eq .OS \"windows\" }}{{ else }}󰏩{{ end }} "
         },
         {
           "type": "session",

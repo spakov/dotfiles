@@ -11,6 +11,21 @@ AppData/Local/Packages
 AppData/Local/nvim/spell/en.utf-8.add
 {{- end }}
 
+{{- if ne .chezmoi.os "windows" }}
+windows-*.ps1
+{{- end }}
+
+{{- if eq .chezmoi.os "windows" }}
+# Work laptop: pull-only, Oh My Posh and nvim only (nvim via XDG_CONFIG_HOME)
+.bashrc.d
+.gitconfig
+.gtkrc-2.0
+.local
+.config/*
+!.config/nvim
+!.config/oh-my-posh
+{{- end }}
+
 LICENSE
 
 # vi:ft=go
