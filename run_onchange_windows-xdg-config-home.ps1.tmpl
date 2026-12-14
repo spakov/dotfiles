@@ -1,0 +1,6 @@
+{{- if eq .chezmoi.os "windows" -}}
+# Point nvim (and anything else XDG-aware) at ~/.config instead of
+# %LOCALAPPDATA%, so the same source tree serves Linux, macOS and Windows.
+[Environment]::SetEnvironmentVariable('XDG_CONFIG_HOME', "$HOME\.config", 'User')
+$env:XDG_CONFIG_HOME = "$HOME\.config"
+{{- end }}

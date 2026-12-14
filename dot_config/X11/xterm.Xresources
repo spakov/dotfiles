@@ -6,7 +6,7 @@
 ! legacy X11 apps "Scaled by the system", 192 with "Apply scaling themselves").
 
 XTerm*termName:           xterm-256color
-XTerm*locale:             true
+XTerm*locale:             false
 XTerm*utf8:               1
 
 ! Font (foot: Monofur Nerd Font 12pt; fontconfig handles glyph fallback)
