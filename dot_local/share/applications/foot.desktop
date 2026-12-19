@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Exec=foot
+Icon=utilities-terminal-symbolic
+Terminal=false
+StartupNotify=true
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;
+Name=Foot
+GenericName=Terminal
+Comment=A wayland native terminal emulator
