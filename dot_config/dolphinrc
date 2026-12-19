@@ -17,6 +17,10 @@ LeftPadding=0
 PreviewSize=16
 RightPadding=0
 
+[ExtractDialog]
+2 screens: Height=720
+2 screens: Width=2105
+
 [General]
 DoubleClickViewAction=none
 RememberOpenedTabs=false
