@@ -1,0 +1,128 @@
+#!/usr/bin/python3
+"""Disconnect (and so power off) a Bluetooth DualSense after a period of no input.
+
+Only Bluetooth-connected controllers (bus 0005) are watched, so a wired one is
+never touched. Motion sensor events are ignored, and stick/trigger movement
+must leave a deadzone to count, so a controller sitting on a desk goes idle.
+
+Usage: dualsense-idle [timeout_seconds]   (default 300)
+"""
+
+import errno
+import glob
+import os
+import select
+import struct
+import subprocess
+import sys
+import time
+
+TIMEOUT = int(sys.argv[1]) if len(sys.argv) > 1 else 300
+SCAN_INTERVAL = 5
+NAME_PREFIX = "DualSense"
+BUS_BLUETOOTH = "0005"
+
+EVENT = struct.Struct("llHHi")  # struct input_event on 64-bit
+EV_KEY, EV_ABS = 1, 3
+STICKS = {0, 1, 3, 4}  # ABS_X, ABS_Y, ABS_RX, ABS_RY
+TRIGGERS = {2, 5}  # ABS_Z, ABS_RZ
+STICK_DEADZONE = 24  # of 0..255, centered at 128
+TRIGGER_DEADZONE = 10
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def read_attr(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def find_controllers():
+    """Map MAC -> list of event device paths for Bluetooth DualSense controllers."""
+    found = {}
+    for sys_path in glob.glob("/sys/class/input/event*"):
+        dev = os.path.join(sys_path, "device")
+        name = read_attr(os.path.join(dev, "name"))
+        if not name.startswith(NAME_PREFIX) or "Motion Sensors" in name:
+            continue
+        if read_attr(os.path.join(dev, "id/bustype")) != BUS_BLUETOOTH:
+            continue
+        mac = read_attr(os.path.join(dev, "uniq")).upper()
+        if mac:
+            found.setdefault(mac, []).append("/dev/input/" + os.path.basename(sys_path))
+    return found
+
+
+def is_activity(ev_type, code, value):
+    if ev_type == EV_KEY:
+        return True
+    if ev_type == EV_ABS:
+        if code in STICKS:
+            return abs(value - 128) > STICK_DEADZONE
+        if code in TRIGGERS:
+            return value > TRIGGER_DEADZONE
+        return True  # D-pad hat, touchpad
+    return False
+
+
+def watch(mac, paths):
+    fds = {}
+    for p in paths:
+        try:
+            fds[os.open(p, os.O_RDONLY | os.O_NONBLOCK)] = p
+        except OSError as e:
+            log(f"{mac}: can't open {p}: {e}")
+    if not fds:
+        time.sleep(SCAN_INTERVAL)
+        return
+    log(f"{mac}: watching {', '.join(sorted(fds.values()))}")
+    last = time.monotonic()
+    try:
+        while True:
+            remaining = TIMEOUT - (time.monotonic() - last)
+            if remaining <= 0:
+                log(f"{mac}: idle {TIMEOUT}s, disconnecting")
+                subprocess.run(["bluetoothctl", "disconnect", mac],
+                               stdout=subprocess.DEVNULL, check=False)
+                return
+            ready, _, _ = select.select(list(fds), [], [], remaining)
+            for fd in ready:
+                try:
+                    data = os.read(fd, EVENT.size * 64)
+                except OSError as e:
+                    if e.errno == errno.EAGAIN:
+                        continue
+                    log(f"{mac}: gone")
+                    return
+                if not data:
+                    log(f"{mac}: gone")
+                    return
+                for i in range(0, len(data) - EVENT.size + 1, EVENT.size):
+                    _, _, ev_type, code, value = EVENT.unpack_from(data, i)
+                    if is_activity(ev_type, code, value):
+                        last = time.monotonic()
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+
+def main():
+    log(f"dualsense-idle: timeout {TIMEOUT}s")
+    while True:
+        controllers = find_controllers()
+        if controllers:
+            # One controller at a time is all this setup sees in practice.
+            mac, paths = next(iter(controllers.items()))
+            watch(mac, paths)
+            time.sleep(SCAN_INTERVAL)  # let the device nodes go away
+        else:
+            time.sleep(SCAN_INTERVAL)
+
+
+if __name__ == "__main__":
+    main()

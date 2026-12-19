@@ -1,0 +1,10 @@
+[Unit]
+Description=Disconnect an idle Bluetooth DualSense after 5 minutes
+
+[Service]
+ExecStart=%h/.local/bin/dualsense-idle 300
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,7 @@
+[Unit]
+Description=Wake displays when a YubiKey is plugged in
+# Started by /etc/udev/rules.d/90-yubikey-wake.rules via SYSTEMD_USER_WANTS
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kscreen-doctor --dpms on
