@@ -1,0 +1,8 @@
+# Marksman (Markdown language server), for every Markdown folder.
+# Defaults otherwise: the H1 is a note's title (title_from_heading = true).
+# Full list of options: https://github.com/artempyanykh/marksman/blob/main/Tests/default.marksman.toml
+
+[completion]
+# Complete [[wikilinks]] as the file's path, not a slug of its title: links
+# survive retitling, and the many !index.md files stay unambiguous.
+wiki.style = "file-path-stem"

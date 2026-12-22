@@ -1,0 +1,13 @@
+[Unit]
+Description=Proton Mail Bridge (ProtonMailBridge distrobox)
+# Needs the session: its tray icon and the keyring (KWallet) that holds its vault key.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/distrobox-enter -n ProtonMailBridge -- protonmail-bridge --no-window
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

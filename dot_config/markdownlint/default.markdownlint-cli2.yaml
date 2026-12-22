@@ -1,0 +1,7 @@
+# markdownlint-cli2 for all Markdown in nvim (passed with --config from
+# nvim/lua/plugins/notebook.lua). Stock rules except as noted; a folder's own
+# .markdownlint-cli2.yaml can still add to these.
+config:
+  MD013: false   # line-length: no hard wrapping, prose runs on
+  MD007:
+    indent: 4    # ul-indent: nested bullets are indented 4 spaces
