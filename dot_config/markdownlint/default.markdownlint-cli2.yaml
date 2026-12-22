@@ -5,3 +5,7 @@ config:
   MD013: false   # line-length: no hard wrapping, prose runs on
   MD007:
     indent: 4    # ul-indent: nested bullets are indented 4 spaces
+  MD010:
+    spaces_per_tab: 4  # no-hard-tabs: a tab becomes 4 spaces, so tab-nested lists stay nested
+  MD024:
+    siblings_only: true  # no-duplicate-heading: a "## tmux" under "# tmux" is fine
