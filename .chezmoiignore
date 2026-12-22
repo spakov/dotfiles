@@ -13,6 +13,8 @@ AppData/Local/nvim/spell/en.utf-8.add
 
 {{- if ne .chezmoi.os "windows" }}
 windows-*.ps1
+OneDrive
+AppData
 {{- end }}
 
 {{- if eq .chezmoi.os "windows" }}
@@ -24,6 +26,7 @@ windows-*.ps1
 .config/*
 !.config/nvim
 !.config/oh-my-posh
+!.config/markdownlint
 {{- end }}
 
 LICENSE

@@ -14,6 +14,8 @@
     "email": {{ $email | quote }}
   },
   "diff": {
+    {{- /* No pager: chezmoi pipes an external diff into it, and nvim can't draw into a pipe. */}}
+    "pager": "",
     "command": "nvim",
     "args": [
       "-d",
