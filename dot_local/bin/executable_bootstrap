@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Set up a Fedora Atomic KDE machine. chezmoi installs this but never runs it.
+#
+# Usage: bootstrap              ask about each step
+#        bootstrap STEP...      run only these steps
+#
+# Steps:
+#   packages   Homebrew, plus the tools these dotfiles expect
+#   librewolf  Flathub and LibreWolf, for all users
+#   widgets    Plasma panel widgets (rerun after every Plasma update)
+#   plasma     replace this machine's KDE settings with the desktop's (media only)
+#   tpm        unlock the LUKS disk at boot with the TPM
+#   user       create a standard account, e.g. for the living room
+#
+# Every step is safe to rerun.
+set -euo pipefail
+
+STEPS=(packages librewolf widgets plasma tpm user)
+BREW=/home/linuxbrew/.linuxbrew/bin/brew
+PACKAGES=(chezmoi gh lazygit neovim nvimpager oh-my-posh font-monofur-nerd-font)
+LIBREWOLF=io.gitlab.librewolf-community
+WIDGETS="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids"
+
+say() { printf '\n==> %s\n' "$*"; }
+die() { echo "bootstrap: $*" >&2; exit 1; }
+ask() {
+    local reply
+    read -rp "$1 (y/N): " reply </dev/tty
+    [[ $reply == [Yy]* ]]
+}
+describe() { sed -n "s/^#   $1  *//p" "$0"; }
+
+do_packages() {
+    if [[ ! -x $BREW ]]; then
+        say "Installing Homebrew"
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    fi
+    eval "$("$BREW" shellenv bash)"
+    "$BREW" install "${PACKAGES[@]}"
+}
+
+do_librewolf() {
+    sudo flatpak remote-add --system --if-not-exists flathub \
+        https://dl.flathub.org/repo/flathub.flatpakrepo
+    sudo flatpak install --system --noninteractive --or-update flathub "$LIBREWOLF"
+}
+
+# widget ID URL SHA256: install a pinned .plasmoid release
+widget() {
+    if [[ -d $WIDGETS/$1 ]]; then
+        echo "$1: already installed"
+        return
+    fi
+    curl -fsSL -o "$WORK/$1.plasmoid" "$2"
+    sha256sum --check --quiet <<<"$3  $WORK/$1.plasmoid"
+    kpackagetool6 --type Plasma/Applet --install "$WORK/$1.plasmoid"
+}
+
+# Pinned to GitHub because the KDE Store's download links expire.
+do_widgets() {
+    local id=com.github.zren.commandoutput
+    local commit=b2b5a3f05a5613fd4f57f448c34814f65e18a21f
+    mkdir -p "$WIDGETS"
+
+    widget luisbocanegra.panel.colorizer \
+        https://github.com/luisbocanegra/plasma-panel-colorizer/releases/download/v8.3.0/plasmoid-panel-colorizer-v8.3.0.plasmoid \
+        52b2894b4828a6b3fdc24f41902af9f34abef4e7638b1f22809bf4fcd5949231
+    # Unmaintained; its author's replacement is https://store.kde.org/p/2381500
+    widget com.github.dualitykyle.desktopindicator \
+        https://github.com/DualityKyle/plasma-desktop-indicator/releases/download/26.10.08/plasma-desktop-indicator-6.2.plasmoid \
+        cf2ae26d39e040a1522ce710ba2cec76fc800bcdf3135a1efed3c92f6fef1f49
+
+    # No release for Plasma 6. This commit has the same code as the store's v14,
+    # minus the compiled translations.
+    if [[ -d $WIDGETS/$id ]]; then
+        echo "$id: already installed"
+    else
+        git clone --quiet https://github.com/Zren/plasma-applet-commandoutput.git "$WORK/commandoutput"
+        git -C "$WORK/commandoutput" checkout --quiet "$commit"
+        kpackagetool6 --type Plasma/Applet --install "$WORK/commandoutput/package"
+    fi
+
+    # Always reinstalled: it is built from the installed Plasma version's source.
+    git clone --quiet --depth 1 https://github.com/spakov/com.spakov.texttaskmanager.git "$WORK/texttaskmanager"
+    "$WORK/texttaskmanager/install.sh" --no-restart
+
+    say "Run plasma-restart, or log out and back in, to load the widgets"
+}
+
+do_plasma() {
+    [[ $(chezmoi execute-template '{{ get . "role" }}') == media ]] \
+        || die "plasma: only for the media role; chezmoi already manages these files on a desktop"
+    ask "This replaces this machine's panel, theme and window settings. Continue?" || return 0
+
+    # The files the media role ignores are the ones to copy.
+    local as_desktop=(chezmoi --override-data '{"role":"desktop"}' --mode file)
+    local files backup
+    backup="${XDG_STATE_HOME:-$HOME/.local/state}/bootstrap/plasma-$(date +%Y%m%d-%H%M%S)"
+    mapfile -t files < <(comm -23 \
+        <("${as_desktop[@]}" managed --include files | sort) \
+        <(chezmoi --mode file managed --include files | sort) \
+        | grep -vE '^\.config/(autostart|systemd)/|^\.gtkrc-2\.0$')
+    (( ${#files[@]} )) || die "plasma: found no files to copy"
+
+    mkdir -p "$backup"
+    local f
+    for f in "${files[@]}"; do
+        if [[ -e $HOME/$f ]]; then (cd "$HOME" && cp -L --parents "$f" "$backup/"); fi
+    done
+    echo "Previous settings saved in $backup"
+
+    # plasmashell writes its config as it runs, so stop it while the files change.
+    systemctl --user stop plasma-plasmashell
+    "${as_desktop[@]}" apply --force --parent-dirs "${files[@]/#/$HOME/}" \
+        || { systemctl --user start plasma-plasmashell; die "plasma: copy failed"; }
+    systemctl --user start plasma-plasmashell
+    say "Log out and back in to finish applying the settings"
+}
+
+do_tpm() {
+    [[ $(systemd-analyze has-tpm2 --quiet && echo yes) == yes ]] || die "tpm: no usable TPM 2.0 found"
+    if ! mokutil --sb-state 2>/dev/null | grep '^SecureBoot enabled' >/dev/null; then
+        echo "Secure Boot is off. The TPM would then release the disk key to almost anything"
+        echo "booted on this machine, including a USB stick, and turning Secure Boot on later"
+        echo "means enrolling again. Turn it on in the firmware setup first."
+        ask "Enroll anyway?" || return 0
+    fi
+    echo "Keep your passphrase: it is the fallback when firmware or Secure Boot settings change."
+    echo "Answer no to the PIN question if the machine should boot unattended."
+    sudo "$HOME/.local/bin/luks-enable-tpm2-autounlock"
+}
+
+do_user() {
+    local name
+    read -rp "Username for the new standard account: " name </dev/tty
+    [[ $name =~ ^[a-z_][a-z0-9_-]*$ ]] || die "user: invalid username '$name'"
+    if getent passwd "$name" >/dev/null; then
+        echo "$name already exists"
+        return
+    fi
+    sudo useradd --create-home "$name"
+    sudo passwd "$name"
+}
+
+[[ ${1:-} == -h || ${1:-} == --help ]] && { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0"; exit 0; }
+for step in "$@"; do
+    [[ " ${STEPS[*]} " == *" $step "* ]] || die "unknown step '$step' (try --help)"
+done
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+if (( $# )); then
+    for step in "$@"; do say "$step"; "do_$step"; done
+else
+    for step in "${STEPS[@]}"; do
+        printf '\n%s: %s\n' "$step" "$(describe "$step")"
+        if ask "Run this step?"; then "do_$step"; fi
+    done
+fi

@@ -3,6 +3,11 @@
 {{- if ne .chezmoi.os "windows" -}}
 {{-   $email = promptStringOnce . "email" "Your @users.noreply.github.com email address" -}}
 {{- end -}}
+{{- /* media = living room box: no desktop autostarts/services, and KDE keeps its own config files. */ -}}
+{{- $role := "desktop" -}}
+{{- if eq .chezmoi.os "linux" -}}
+{{-   $role = promptChoiceOnce . "role" "Machine role" (list "desktop" "media") "desktop" -}}
+{{- end -}}
 
 {
   "cd": {
@@ -11,7 +16,8 @@
     {{- end }}
   },
   "data": {
-    "email": {{ $email | quote }}
+    "email": {{ $email | quote }},
+    "role": {{ $role | quote }}
   },
   "diff": {
     {{- /* No pager: chezmoi pipes an external diff into it, and nvim can't draw into a pipe. */}}

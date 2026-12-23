@@ -29,6 +29,34 @@ AppData
 !.config/markdownlint
 {{- end }}
 
+{{- /* `get` because machines set up before roles existed have no .role yet. */}}
+{{- if eq (get . "role") "media" }}
+# Desktop apps and services
+.config/autostart
+.config/systemd
+
+# Files KDE rewrites itself. In symlink mode those writes land in this repo, so
+# leave them local; `bootstrap plasma` copies the desktop's versions in on request.
+.gtkrc-2.0
+.config/PlasmaUserFeedback
+.config/Trolltech.conf
+.config/breezerc
+.config/dolphinrc
+.config/gtk-3.0
+.config/gtk-4.0
+.config/gtkrc
+.config/gtkrc-2.0
+.config/katerc
+.config/kdedefaults
+.config/kdeglobals
+.config/konsolerc
+.config/ksplashrc
+.config/kwinrc
+.config/oxygenrc
+.config/plasma*
+.config/xsettingsd
+{{- end }}
+
 LICENSE
 
 # vi:ft=go

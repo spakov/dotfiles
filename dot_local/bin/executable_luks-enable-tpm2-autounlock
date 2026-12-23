@@ -74,7 +74,7 @@ while IFS=$'\n' read -r uuid; do
   if cryptsetup luksDump "$CRYPT_DISK" | grep systemd-tpm2 >/dev/null; then
     KEYSLOT=$(cryptsetup luksDump "$CRYPT_DISK" | sed -n '/systemd-tpm2$/,/Keyslot:/p' | grep Keyslot | awk '{print $2}')
     echo "TPM2 already present in LUKS keyslot $KEYSLOT of $CRYPT_DISK."
-    read -p "Wipe it and re-enroll? (y/N): " -n 1 -r
+    read -p "Wipe it and re-enroll? (y/N): " -n 1 -r </dev/tty # stdin is the UUID list
     echo
     if [[ $REPLY =~ ^[Yy]$ ]]; then
       systemd-cryptenroll --wipe-slot=tpm2 "$CRYPT_DISK"
@@ -90,7 +90,8 @@ while IFS=$'\n' read -r uuid; do
   echo "Enrolling TPM2 unlock requires your existing LUKS2 unlock password"
   systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7+14 $SET_PIN_ARG "$CRYPT_DISK"
 
-  if lsinitrd 2>&1 | grep -q tpm2-tss >/dev/null; then
+  # No grep -q: it quits early, and pipefail then reports lsinitrd's SIGPIPE as "not found".
+  if ! lsinitrd "/usr/lib/modules/$(uname -r)/initramfs.img" 2>/dev/null | grep tpm2-tss >/dev/null; then
     ## add tpm2-tss to initramfs
     if rpm-ostree initramfs | grep tpm2 >/dev/null; then
       echo "TPM2 already present in rpm-ostree initramfs config."
