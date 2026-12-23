@@ -1,0 +1,3 @@
+# Store text as LF; each checkout converts per its own git config
+# (core.autocrlf=true on Windows gives CRLF there, LF here).
+* text=auto
