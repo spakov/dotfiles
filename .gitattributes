@@ -1,3 +1,7 @@
 # Store text as LF; each checkout converts per its own git config
 # (core.autocrlf=true on Windows gives CRLF there, LF here).
 * text=auto
+
+# Keep the weather widget's place out of the public repo: blank it when staged
+# (the clean filter is set per clone: git config filter.no-place.clean ...).
+dot_config/plasma-org.kde.plasma.desktop-appletsrc filter=no-place

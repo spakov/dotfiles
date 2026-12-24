@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# mdcheck: check Markdown the way nvim does. markdownlint-cli2 with the shared
+# config (what nvim-lint and conform run), then Marksman's diagnostics (broken,
+# ambiguous or unresolved links), which no CLI reports, from a headless nvim.
+#
+#   mdcheck [file.md ...]    default: every *.md under the current directory
+#
+# Run it from the folder Marksman treats as the workspace (the vault root), so
+# links resolve the way they do in the editor. Exits 1 if anything is reported.
+set -u
+config="$HOME/.config/markdownlint/default.markdownlint-cli2.yaml"
+if [ $# -eq 0 ]; then
+  mapfile -t files < <(git ls-files '*.md' 2>/dev/null || find . -name '*.md' -printf '%P\n')
+else
+  files=("$@")
+fi
+[ ${#files[@]} -gt 0 ] || { echo "mdcheck: no Markdown files" >&2; exit 0; }
+status=0
+
+markdownlint-cli2 --config "$config" "${files[@]}" >/dev/null 2>&1 ||
+  { markdownlint-cli2 --config "$config" "${files[@]}" 2>&1 | grep -v '^\(markdownlint-cli2\|Finding\|Linting\|Summary\)'; status=1; }
+
+lua=$(mktemp --suffix=.lua)
+out=$(mktemp)
+trap 'rm -f "$lua" "$out"' EXIT
+cat >"$lua" <<'EOF'
+local files = vim.split(vim.env.MDCHECK_FILES, "\n", { trimempty = true })
+local out = assert(io.open(vim.env.MDCHECK_OUT, "w"))
+vim.defer_fn(function()
+  for _, f in ipairs(files) do vim.cmd("badd " .. vim.fn.fnameescape(f)) end
+  -- Entering each buffer loads it, so LazyVim attaches Marksman to it.
+  for _, f in ipairs(files) do vim.cmd("buffer " .. vim.fn.bufnr(f)) end
+  local ok = vim.wait(10000, function() return #vim.lsp.get_clients({ name = "marksman" }) > 0 end)
+  if not ok then out:write("mdcheck: Marksman didn't start\n") out:close() vim.cmd("cquit 2") end
+  -- Marksman sends diagnostics once it has indexed the workspace; wait until
+  -- they stop arriving.
+  local last, n = vim.uv.now(), -1
+  vim.wait(30000, function()
+    local m = #vim.diagnostic.get(nil)
+    if m ~= n then n, last = m, vim.uv.now() end
+    return vim.uv.now() - last > 3000
+  end, 200)
+  for _, f in ipairs(files) do
+    for _, d in ipairs(vim.diagnostic.get(vim.fn.bufnr(f))) do
+      if d.source == "Marksman" then
+        out:write(("%s:%d:%d %s\n"):format(f, d.lnum + 1, d.col + 1, d.message))
+      end
+    end
+  end
+  out:close()
+  vim.cmd("qa!")
+end, 500)
+EOF
+MDCHECK_FILES=$(printf '%s\n' "${files[@]}") MDCHECK_OUT="$out" \
+  timeout 120 nvim --headless -n -c "luafile $lua" >/dev/null 2>&1
+rc=$?
+if [ -s "$out" ]; then cat "$out"; status=1; fi
+[ "$rc" -eq 0 ] || { echo "mdcheck: headless nvim exited $rc" >&2; status=1; }
+exit $status

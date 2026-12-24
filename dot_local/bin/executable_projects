@@ -1,3 +1,608 @@
-#!/usr/bin/env bash
+#!/usr/bin/env python3
+"""projects: ~/Projects in nvim, or a report on how each repo there is backed up.
 
-foot --app-id Projects nvim ~/Projects/
+  projects                  open ~/Projects in nvim, in its own foot window
+  projects leaks [--show] [path ...]
+                            shareable and public repos checked against the
+                            private patterns in ~/.config/projects/leaks.toml
+                            (masked unless --show; never paste --show output)
+  projects status [-a] [--offline]
+                            one line per repo (nested ones too): its kind, how
+                            it's backed up, and whether a note mentions it
+
+Labels (the data-labels model): secrets, private, shareable, public, or "not
+mine". A repo's label comes from its remotes: no remote is private, a private
+GitHub remote is shareable, a public one public, other people's code not mine.
+~/.config/projects/labels.toml overrides that where it's wrong, e.g.
+
+  [labels]
+  "Archive/old-copy" = { label = "private", why = "history from before a rewrite" }
+
+and a hand-set label that's less exposed than the remotes is reported as a problem.
+
+Remotes:  public / private   a remote under $PROJECTS_OWNER (spakov)
+                          upstream           only other people's remotes
+                          local              no remote at all
+Backed up by:  hardstage   a line in hardstage's config covers it
+               remote      all of it is pushed (branches, no stash, clean tree)
+               re-clone    someone else's code with nothing of mine in it
+               disposable  under a folder listed as disposable in labels.toml
+                           (deletable at will, so no backup is needed)
+               AT RISK     anything else; the reasons follow
+Folders in ~/Projects that aren't repos are containers: their own files (outside
+any repo, build output left out) are reported too.
+
+"Pushed" goes by the remote-tracking refs as of the last fetch; nothing is
+fetched. -a lists only what's at risk. --offline skips GitHub (kind shows as
+"mine"). Exits 1 if anything is at risk, so a weekly check can flag it.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+ROOT = HOME / "Projects"
+NOTES = HOME / "Notes"
+OWNER = os.environ.get("PROJECTS_OWNER", "spakov")
+# Build output and caches: never counted as a container's own files.
+BUILD = {"target", "node_modules", "bin", "obj", ".venv", "venv", "__pycache__", "build", "dist", ".vs", "nupkg"}
+VENV = {"bin", "lib", "lib64", "include", "share"}
+MAX_DEPTH = 4
+
+
+def git(repo, *args):
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace")
+    return r.stdout if r.returncode == 0 else ""
+
+
+def find(root):
+    """Repos (not descending into them) and the top-level folders that aren't repos."""
+    repos, containers = [], []
+
+    def walk(d, depth):
+        try:
+            entries = [e for e in os.scandir(d) if e.is_dir(follow_symlinks=False)]
+        except OSError:
+            return
+        for e in sorted(entries, key=lambda e: e.name.lower()):
+            p = Path(e.path)
+            if e.name in BUILD or e.name.startswith("."):
+                continue
+            if (p / ".git").exists():
+                repos.append(p)
+            elif depth < MAX_DEPTH:
+                if depth == 0:
+                    containers.append(p)
+                walk(p, depth + 1)
+
+    walk(root, 0)
+    return repos, containers
+
+
+def parse_remote(url):
+    """(host, owner, name) of a remote URL, https or scp-style."""
+    host = re.search(r"(?:@|//)([^/:@]+)", url)
+    m = re.search(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$", url)
+    return (host.group(1) if host else "", m.group(1) if m else "", m.group(2) if m else "")
+
+
+def visibility(owner, name, offline, cache={}):
+    """public or private, or None if GitHub doesn't have it."""
+    if offline:
+        return "mine"
+    key = f"{owner}/{name}"
+    if key not in cache:
+        r = subprocess.run(["gh", "repo", "view", key, "--json", "visibility"], capture_output=True, text=True)
+        cache[key] = json.loads(r.stdout)["visibility"].lower() if r.returncode == 0 else None
+    return cache[key]
+
+
+def unpushed(repo):
+    """What a fresh clone from the remotes wouldn't have."""
+    why = []
+    if git(repo, "for-each-ref", "--count=1", "refs/remotes").strip():
+        for branch in git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").split():
+            n = git(repo, "rev-list", "--count", branch, "--not", "--remotes").strip()
+            if n and n != "0":
+                why.append(f"{branch}: {n} commit(s) not on any remote")
+    stashes = len(git(repo, "stash", "list").splitlines())
+    if stashes:
+        why.append(f"{stashes} stash(es)")
+    status = git(repo, "status", "--porcelain").splitlines()
+    changed = sum(1 for s in status if not s.startswith("??"))
+    if changed:
+        why.append(f"{changed} uncommitted change(s)")
+    if len(status) - changed:
+        why.append(f"{len(status) - changed} untracked file(s)")
+    return why
+
+
+def hardstage_paths():
+    r = subprocess.run(["hardstage", "list"], capture_output=True, text=True)
+    if r.returncode != 0:
+        print("projects: `hardstage list` failed, so nothing counts as covered by it", file=sys.stderr)
+    return {line.split(" -> ")[0] for line in r.stdout.splitlines() if line.startswith("Projects/")}
+
+
+def covered(rel, paths):
+    prefix = f"Projects/{rel}/"
+    return any(p.startswith(prefix) for p in paths)
+
+
+def notes_text():
+    chunks = []
+    for p in NOTES.rglob("*.md"):
+        if ".git" not in p.parts:
+            try:
+                chunks.append(p.read_text(errors="replace"))
+            except OSError:
+                pass
+    return "\n".join(chunks)
+
+
+def loose(container, repos, spare=()):
+    """A container's own files, outside its repos, build output and disposable
+    folders: (count, bytes, sample)."""
+    inside = {r for r in repos if container in r.parents}
+    inside |= {ROOT / d for d in spare if ROOT / d != container and container in (ROOT / d).parents}
+    count = size = 0
+    sample = []
+    for d, dirs, files in os.walk(container):
+        dp = Path(d)
+        dirs[:] = [x for x in dirs if x not in BUILD and dp / x not in inside]
+        if "pyvenv.cfg" in files:  # a virtualenv: its packages are build output too
+            dirs[:] = [x for x in dirs if x not in VENV]
+        for f in files:
+            if (dp / f).is_symlink():  # points somewhere else, which has its own backup
+                continue
+            try:
+                size += (dp / f).lstat().st_size
+            except OSError:
+                continue
+            count += 1
+            if len(sample) < 2:
+                sample.append(str((dp / f).relative_to(container)))
+    return count, size, sample
+
+
+def human(n):
+    for unit in ("B", "K", "M"):
+        if n < 1024:
+            return f"{n:.0f}{unit}" if unit == "B" else f"{n:.1f}{unit}"
+        n /= 1024
+    return f"{n:.1f}G"
+
+
+# Audience levels, most restricted first (see the data-labels model). "not mine"
+# is for other people's code: it has an origin, not an audience of mine.
+LEVELS = ["secrets", "private", "shareable", "public"]
+LABELS_FILE = Path(os.environ.get("PROJECTS_LABELS", HOME / ".config" / "projects" / "labels.toml"))
+# The label a repo's remote implies.
+DERIVED = {"local": "private", "private": "shareable", "public": "public", "upstream": "not mine"}
+
+
+def load_labels():
+    if not LABELS_FILE.exists():
+        return {}
+    import tomllib
+
+    with open(LABELS_FILE, "rb") as f:
+        return tomllib.load(f)
+
+
+def disposable_paths():
+    """Folders whose contents may be deleted at will, so need no backup."""
+    return [d.strip("/") for d in load_labels().get("disposable", {}).get("paths", [])]
+
+
+def is_disposable(rel, dirs):
+    return any(rel == d or rel.startswith(d + "/") for d in dirs)
+
+
+def overrides():
+    """Labels set by hand: { "path/under/Projects": (label, why) }."""
+    data = load_labels().get("labels", {})
+    out = {}
+    for rel, v in data.items():
+        label, why = (v, "") if isinstance(v, str) else (v.get("label", ""), v.get("why", ""))
+        if label not in LEVELS + ["not mine"]:
+            sys.exit(f"projects: {LABELS_FILE}: {rel!r} has unknown label {label!r} (one of {', '.join(LEVELS)}, not mine)")
+        out[rel.rstrip("/")] = (label, why)
+    return out
+
+
+def drift(label, kind):
+    """Where a hand-set label and the remotes disagree: more exposed than the label allows."""
+    if label in LEVELS and kind in ("private", "public"):
+        allowed = LEVELS.index(label)
+        actual = LEVELS.index("shareable" if kind == "private" else "public")
+        if actual > allowed:
+            return f"labeled {label}, but it has a {kind} GitHub remote"
+    return None
+
+
+def extra_repos():
+    """Repos outside ~/Projects to include, from labels.toml's [extra] paths."""
+    return [Path(os.path.expanduser(x)) for x in load_labels().get("extra", {}).get("paths", [])]
+
+
+def rel_of(repo):
+    """A repo's path as shown: under ~/Projects, or ~/... for an extra one."""
+    try:
+        return str(repo.relative_to(ROOT))
+    except ValueError:
+        return "~/" + str(repo.relative_to(HOME)) if HOME in repo.parents else str(repo)
+
+
+def abs_of(rel):
+    return Path(os.path.expanduser(rel)) if rel.startswith("~/") else ROOT / rel
+
+
+def collect(offline=False):
+    """One record per repo and per container with files of its own."""
+    repos, containers = find(ROOT)
+    repos += [r for r in extra_repos() if (r / ".git").exists()]
+    paths = hardstage_paths()
+    text = notes_text()
+    manual = overrides()
+    spare = disposable_paths()
+    records = []
+
+    for repo in repos:
+        rel = rel_of(repo)
+        remotes = set()
+        for name in git(repo, "remote").split():
+            remotes |= {parse_remote(u) for u in git(repo, "remote", "get-url", "--all", name).split()}
+        mine = [(o, n) for h, o, n in remotes if h == "github.com" and o.lower() == OWNER.lower()]
+        why = unpushed(repo)
+        if not remotes:
+            kind = "local"
+        elif mine:
+            vis = visibility(*mine[0], offline)
+            kind = vis or "mine"
+            if vis is None:
+                why.insert(0, f"github.com/{'/'.join(mine[0])} not found on GitHub")
+        else:
+            kind = "upstream"
+        if is_disposable(rel, spare):
+            backup = "disposable"
+        elif covered(rel, paths) or (rel.startswith("~/") and any(p.startswith(rel[2:] + "/") for p in paths)):
+            backup = "hardstage"
+        elif remotes and not why:
+            backup = "remote" if mine else "re-clone"
+        else:
+            backup = "AT RISK"
+            if not remotes:
+                why.insert(0, "no remote, and not in hardstage")
+        label, label_why = manual.get(rel, (DERIVED.get(kind, "shareable"), ""))
+        problems = list(why) if backup == "AT RISK" else []
+        d = drift(label, kind) if rel in manual else None
+        if d:
+            problems.insert(0, d)
+        records.append(
+            {
+                "path": rel,
+                "type": "repo",
+                "label": label,
+                "set": rel in manual,
+                "label_why": label_why,
+                "kind": kind,
+                "backup": backup,
+                "note": (rel if rel.startswith("~/") else f"~/Projects/{rel}") in text,
+                "problems": problems,
+            }
+        )
+
+    for c in containers:
+        rel = str(c.relative_to(ROOT))
+        n, size, sample = loose(c, repos, spare)
+        if not n:
+            continue
+        if is_disposable(rel, spare):
+            backup = "disposable"
+        else:
+            backup = "hardstage" if covered(rel, paths) else "AT RISK"
+        label, label_why = manual.get(rel, ("private", ""))
+        records.append(
+            {
+                "path": rel + "/",
+                "type": "container",
+                "label": label,
+                "set": rel in manual,
+                "label_why": label_why,
+                "kind": "files",
+                "backup": backup,
+                "note": f"~/Projects/{rel}" in text,
+                "problems": ["its own files aren't in hardstage"] if backup == "AT RISK" else [],
+                "files": n,
+                "size": size,
+                "sample": sample,
+            }
+        )
+    return records
+
+
+def status(args):
+    only_risk = "-a" in args
+    offline = "--offline" in args
+    records = collect(offline)
+    cfg = load_leaks()
+    if cfg:
+        cache = load_cache()
+        for r in records:
+            if r["type"] == "repo" and r["label"] in ("shareable", "public"):
+                open_hits, _ = leak_state(abs_of(r["path"]), cfg, cache)
+                r["check"] = f"{len(open_hits)} leak(s)" if open_hits else "ok"
+                if open_hits:
+                    r["problems"].insert(0, f"{len(open_hits)} possible leak(s): see projects leaks {r['path']}")
+        save_cache(cache)
+    shown = [r for r in records if r["problems"] or not only_risk]
+    width = max([len(r["path"]) for r in shown] + [10])
+    print(f"{'path':<{width}}  {'label':<10}  {'remote':<8}  {'backup':<10}  {'leaks':<9}  notebook")
+    for r in shown:
+        label = r["label"] + ("*" if r["set"] else "")
+        remote = r["kind"] if r["type"] == "repo" else f"{human(r['size'])}"
+        print(f"{r['path']:<{width}}  {label:<10}  {remote:<8}  {r['backup']:<10}  {r.get('check', '-'):<9}  {'note' if r['note'] else '-'}")
+        if r["set"] and r["label_why"]:
+            print(f"{'':<{width}}    = {r['label_why']}")
+        for w in r["problems"]:
+            print(f"{'':<{width}}    · {w}")
+        if r["type"] == "container" and r["problems"]:
+            print(f"{'':<{width}}    · {r['files']} file(s), e.g. {', '.join(r['sample'])}")
+    risky = sum(1 for r in records if r["problems"])
+    repos = sum(1 for r in records if r["type"] == "repo")
+    counts = " · ".join(f"{n} {lv}" for lv in LEVELS + ["not mine"] if (n := sum(1 for r in records if r["label"] == lv)))
+    note = " (offline: public/private not checked)" if offline else ""
+    print(f"\n{repos} repos, {risky} at risk · {counts}{note}")
+    print("* label set by hand in ~/.config/projects/labels.toml")
+    if not cfg:
+        print(f"(no {LEAKS_FILE}: shareable and public repos aren't checked for leaks)")
+    return 1 if risky else 0
+
+
+# ── Leak check ────────────────────────────────────────────────────────────────
+# What must never reach a shareable or public repo lives in LEAKS_FILE, which is
+# private (never in chezmoi):
+#
+#   me = ["you@users.noreply.github.com"]     # identities whose commits are mine
+#   [patterns]                                # category = [case-insensitive regexes]
+#   full_name = ["..."]   # also checked against commit authors and committers
+#   email = ["..."]       # likewise
+#   other = ["..."]       # anything else: checked in my commits' content only
+#   reviewed = ["<id>", ...]   # hits I've looked at and accepted: an id as
+#                              # printed, or "category:match" for that match anywhere
+#   [allow]                    # per repo, what its subject matter makes expected:
+#   "some/repo" = ["notebook", "people:somename"]    # a category, or category:match
+#
+# Checked: every commit of mine on any branch (author, committer, message, added
+# lines), then uncommitted and untracked files. Other people's commits in a fork
+# are checked only for identities. Hits print masked unless --show is given.
+
+LEAKS_FILE = Path(os.environ.get("PROJECTS_LEAKS", HOME / ".config" / "projects" / "leaks.toml"))
+CACHE_FILE = HOME / ".cache" / "projects" / "leaks.json"
+IDENTITY = ("full_name", "email")
+
+
+def load_leaks():
+    if not LEAKS_FILE.exists():
+        return None
+    import tomllib
+
+    with open(LEAKS_FILE, "rb") as f:
+        data = tomllib.load(f)
+    pats = []
+    for cat, rxs in data.get("patterns", {}).items():
+        for rx in rxs if isinstance(rxs, list) else [rxs]:
+            try:
+                pats.append((cat, re.compile(rx, re.IGNORECASE)))
+            except re.error as e:
+                sys.exit(f"projects: {LEAKS_FILE}: bad pattern in {cat}: {e}")
+    me = {m.lower() for m in data.get("me", [])}
+    # Notes that are hard links: a repo file sharing one *is* the note, so every
+    # edit to the note lands in the repo.
+    notes = {}
+    for f in NOTES.rglob("*"):
+        try:
+            st = f.lstat()
+        except OSError:
+            continue
+        if f.is_file() and st.st_nlink > 1 and ".git" not in f.parts:
+            notes[(st.st_dev, st.st_ino)] = str(f.relative_to(HOME))
+    allow = {k.rstrip("/"): {a.lower() for a in v} for k, v in data.get("allow", {}).items()}
+    return {"patterns": pats, "me": me, "reviewed": set(data.get("reviewed", [])), "notes": notes, "allow": allow}
+
+
+def mask(s):
+    return s[0] + "…" + str(len(s)) if s else s
+
+
+def hits(text, pats, cats=None):
+    for cat, rx in pats:
+        if cats and cat not in cats:
+            continue
+        for m in rx.finditer(text):
+            yield cat, m.group(0)
+
+
+def leak_scan(repo, cfg):
+    """[(fingerprint, category, match, where)] for one repo."""
+    pats, me = cfg["patterns"], cfg["me"]
+    found = []
+
+    def add(cat, match, where, key):
+        found.append((f"{key}:{cat}:{match.lower()}", cat, match, where))
+
+    # Identities on every commit (forks included), and who counts as me.
+    authors = set()
+    log = git(repo, "log", "--all", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce")
+    for line in log.splitlines():
+        parts = line.split("\0")
+        if len(parts) != 5:
+            continue
+        sha, an, ae, cn, ce = parts
+        for who, email in ((an, ae), (cn, ce)):
+            if email.lower() in me:
+                authors.add(email)
+            flagged = False
+            for cat, m in hits(f"{who} <{email}>", pats, IDENTITY):
+                add(cat, m, f"commit {sha[:12]} identity", sha[:12])
+                flagged = True
+            if flagged:
+                authors.add(email)
+    # The content of my commits: messages and added lines.
+    if authors:
+        args = ["log", "--all", "--no-merges", "-p", "-U0", "-F", "--no-color", "--no-ext-diff", "--format=%x01%H%n%B%x02"]
+        args += [f"--author=<{a}>" for a in sorted(authors)]  # -F: fixed strings
+        out = git(repo, *args)
+        sha = path = None
+        in_msg = False
+        for line in out.splitlines():
+            if line.startswith("\x01"):
+                sha, in_msg, path = line[1:13], True, None
+                continue
+            if in_msg:
+                if line.startswith("\x02"):
+                    in_msg = False
+                    continue
+                for cat, m in hits(line, pats):
+                    add(cat, m, f"commit {sha} message", sha)
+                continue
+            if line.startswith("+++ "):
+                path = line[6:] if line.startswith("+++ b/") else line[4:]
+            elif line.startswith("+") and not line.startswith("+++"):
+                for cat, m in hits(line, pats):
+                    add(cat, m, f"commit {sha} {path}", f"{sha}:{path}")
+    # Files that are notebook notes (hard links), tracked or not.
+    for f in git(repo, "ls-files", "-co", "--exclude-standard").splitlines():
+        try:
+            st = (repo / f).lstat()
+        except OSError:
+            continue
+        if st.st_nlink > 1 and (st.st_dev, st.st_ino) in cfg["notes"]:
+            add("notebook", "~/" + cfg["notes"][(st.st_dev, st.st_ino)], f"{f} is a hard link to a note", f"link:{f}")
+    # What the next push would add: uncommitted changes and untracked files.
+    for line in git(repo, "diff", "HEAD", "-U0", "--no-color").splitlines():
+        if line.startswith("+++ "):
+            path = line[6:]
+        elif line.startswith("+") and not line.startswith("+++"):
+            for cat, m in hits(line, pats):
+                add(cat, m, f"uncommitted {path}", f"wip:{path}")
+    for f in git(repo, "ls-files", "-o", "--exclude-standard").splitlines():
+        fp = repo / f
+        try:
+            if fp.stat().st_size > 1 << 20:
+                continue
+            body = fp.read_text(errors="strict")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for cat, m in hits(body, pats):
+            add(cat, m, f"untracked {f}", f"wip:{f}")
+    # One entry per fingerprint.
+    seen, unique = set(), []
+    for h in found:
+        if h[0] not in seen:
+            seen.add(h[0])
+            unique.append(h)
+    return unique
+
+
+def allowed(rel, cat, match, cfg):
+    """[allow] in leaks.toml: per repo, a category or "category:match" that's expected there."""
+    a = cfg["allow"].get(rel, set())
+    return cat in a or f"{cat}:{match.lower()}" in a
+
+
+def leak_state(repo, cfg, cache):
+    """Cached leak_scan, keyed on the repo's refs, its working tree and the patterns."""
+    import hashlib
+
+    key = hashlib.sha256(
+        (
+            git(repo, "for-each-ref", "--format=%(objectname) %(refname)")
+            + git(repo, "status", "--porcelain")
+            + git(repo, "diff", "HEAD")
+            + LEAKS_FILE.read_text()
+        ).encode()
+    ).hexdigest()
+    entry = cache.get(str(repo))
+    if not entry or entry["key"] != key:
+        entry = {"key": key, "hits": leak_scan(repo, cfg)}
+        cache[str(repo)] = entry
+    rel = rel_of(repo)
+    open_hits = [h for h in entry["hits"] if not is_reviewed(h[0], cfg["reviewed"]) and not allowed(rel, h[1], h[2], cfg)]
+    return open_hits, len(entry["hits"])
+
+
+def is_reviewed(fp, reviewed):
+    return fp in reviewed or any(fp.endswith(":" + r) for r in reviewed if r.count(":") == 1)
+
+
+def load_cache():
+    try:
+        return json.loads(CACHE_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_cache(cache):
+    CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE_FILE.write_text(json.dumps(cache))
+
+
+def leaks(args):
+    """projects leaks [--show] [path ...]: the leak check's hits, in full detail."""
+    show = "--show" in args
+    wanted = [a.rstrip("/") for a in args if not a.startswith("-")]
+    cfg = load_leaks()
+    if not cfg:
+        sys.exit(f"projects: no {LEAKS_FILE}; see projects --help")
+    cache = load_cache()
+    records = [r for r in collect() if r["type"] == "repo" and r["label"] in ("shareable", "public")]
+    if wanted:
+        records = [r for r in records if r["path"] in wanted]
+    total = 0
+    for r in records:
+        open_hits, _ = leak_state(abs_of(r["path"]), cfg, cache)
+        if not open_hits:
+            continue
+        print(f"{r['path']} ({r['label']}):")
+        groups = {}
+        for fp, cat, m, where in open_hits:
+            groups.setdefault((cat, m.lower()), []).append((fp, m, where))
+        for (cat, low), items in groups.items():
+            m = items[0][1]
+            shown = m if show else mask(m)
+            print(f"  {cat:<10} {shown:<24} {len(items)} place(s); accept all: \"{cat}:{low if show else mask(m)}\"")
+            for fp, _, where in items[:5]:
+                print(f"  {'':<10} {where:<40} id {fp if show else fp.replace(low, mask(m))}")
+            if len(items) > 5:
+                print(f"  {'':<10} … and {len(items) - 5} more")
+        total += len(open_hits)
+    save_cache(cache)
+    print(f"{len(records)} shareable or public repos checked, {total} hit(s) not reviewed")
+    if total and not show:
+        print("(matches are masked; run with --show yourself to see them and copy reviewed ids)")
+    return 1 if total else 0
+
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        os.execvp("foot", ["foot", "--app-id", "Projects", "nvim", f"{ROOT}/"])
+    if args[0] == "status":
+        sys.exit(status(args[1:]))
+    if args[0] == "leaks":
+        sys.exit(leaks(args[1:]))
+    if args[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return
+    sys.exit(f"projects: unknown command {args[0]!r} (try projects --help)")
+
+
+if __name__ == "__main__":
+    main()
